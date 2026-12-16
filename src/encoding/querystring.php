@@ -8,6 +8,45 @@ class Querystring {
 	const NUMERIC_TYPE_BRACKETS = 1;
 	const NUMERIC_TYPE_APPEND = 2;
 
+	protected const PLACEHOLDER_ESCAPE = '__ESC__';
+	protected const PLACEHOLDER_DOT = '__DOT__';
+	protected const PLACEHOLDER_SPACE = '__SPC__';
+	protected const PLACEHOLDER_REPLACE_INPUT = [
+		self::PLACEHOLDER_ESCAPE => self::PLACEHOLDER_ESCAPE . self::PLACEHOLDER_ESCAPE,
+		self::PLACEHOLDER_DOT => self::PLACEHOLDER_ESCAPE . self::PLACEHOLDER_DOT,
+		self::PLACEHOLDER_SPACE => self::PLACEHOLDER_ESCAPE . self::PLACEHOLDER_SPACE,
+		'.' => self::PLACEHOLDER_DOT,
+		'%2E' => self::PLACEHOLDER_DOT,
+		'+' => self::PLACEHOLDER_SPACE,
+		' ' => self::PLACEHOLDER_SPACE,
+		'%20' => self::PLACEHOLDER_SPACE,
+	];
+	protected const PLACEHOLDER_REPLACE_OUTPUT = [
+		'/(?<!' . self::PLACEHOLDER_ESCAPE . ')' . self::PLACEHOLDER_DOT . '/' => '.',
+		'/(?<!' . self::PLACEHOLDER_ESCAPE . ')' . self::PLACEHOLDER_SPACE . '/' => ' ',
+		'/' . self::PLACEHOLDER_ESCAPE . self::PLACEHOLDER_DOT . '/' => self::PLACEHOLDER_DOT,
+		'/' . self::PLACEHOLDER_ESCAPE . self::PLACEHOLDER_SPACE . '/' => self::PLACEHOLDER_SPACE,
+	];
+
+	protected static function transformOutputRecursively(array &$input) {
+		$keys = array_keys($input);
+		foreach ($keys as $key) {
+			$new_key = preg_replace(
+				array_keys(self::PLACEHOLDER_REPLACE_OUTPUT),
+				array_values(self::PLACEHOLDER_REPLACE_OUTPUT),
+				$key,
+			);
+			if ($new_key !== $key) {
+				$input[$new_key] = $input[$key];
+				unset($input[$key]);
+			}
+			// recurse into value
+			if (is_array($input[$new_key])) {
+				static::transformOutputRecursively($input[$new_key]);
+			}
+		}
+	}
+
 	public static function decode(string $qs): array {
 		// get last possible query string,
 		// in case invalid input or a full URL is passed
@@ -19,6 +58,15 @@ class Querystring {
 		// ensure explode has valid input
 		if (strlen($qs) === 0) return [];
 
+		// replace punctuation
+		// case 1: "foo.bar=1" => ['foo.bar' => '1']
+		// case 2: "foo.[.bar]=1" => ['foo.' => ['.bar' => '1']]
+		$qs = str_ireplace(
+			array_keys(self::PLACEHOLDER_REPLACE_INPUT),
+			array_values(self::PLACEHOLDER_REPLACE_INPUT),
+			$qs,
+		);
+
 		// properly handle duplicate keys
 		// case 1: "foo=1&foo"         => ['foo' => ['1', '']]
 		// case 2: "foo[0]=1&foo[0]=2" => ['foo' => '1', '2']
@@ -26,10 +74,16 @@ class Querystring {
 		//
 		// note: explode should be faster than strtok:
 		// https://www.php.net/manual/en/function.strtok.php#115124
-		return array_merge_recursive(...array_map(function($v) {
+		$pairs = explode(self::DELIMITER, $qs);
+		$kv = array_merge_recursive(...array_map(function($v) {
 			parse_str($v, $pair);
 			return $pair;
-		}, explode(self::DELIMITER, $qs)));
+		}, $pairs));
+
+		// replace punctuation
+		static::transformOutputRecursively($kv);
+
+		return $kv;
 	}
 
 	public static function encode(array $data, int $numeric_type = self::NUMERIC_TYPE_INDEXED): string {
