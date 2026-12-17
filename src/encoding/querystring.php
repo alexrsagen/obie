@@ -3,6 +3,7 @@
 class Querystring {
 	const BEGIN = '?';
 	const DELIMITER = '&';
+	const VALUE_SEPARATOR = '=';
 
 	const NUMERIC_TYPE_INDEXED = 0;
 	const NUMERIC_TYPE_BRACKETS = 1;
@@ -62,12 +63,14 @@ class Querystring {
 		// case 1: "foo.bar=1" => ['foo.bar' => '1']
 		// case 2: "foo.[.bar]=1" => ['foo.' => ['.bar' => '1']]
 		$pairs = explode(self::DELIMITER, $qs);
-		foreach (array_keys($pairs) as $k) {
-			$pairs[$k][0] = str_ireplace(
+		foreach (array_keys($pairs) as $i) {
+			$kv = explode(self::VALUE_SEPARATOR, $pairs[$i], 2);
+			$kv[0] = str_ireplace(
 				array_keys(self::PLACEHOLDER_REPLACE_INPUT),
 				array_values(self::PLACEHOLDER_REPLACE_INPUT),
-				$pairs[$k][0],
+				$kv[0],
 			);
+			$pairs[$i] = implode(self::VALUE_SEPARATOR, $kv);
 		}
 
 		// properly handle duplicate keys
