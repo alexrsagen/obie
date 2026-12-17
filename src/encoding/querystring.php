@@ -58,14 +58,17 @@ class Querystring {
 		// ensure explode has valid input
 		if (strlen($qs) === 0) return [];
 
-		// replace punctuation
+		// replace punctuation in keys
 		// case 1: "foo.bar=1" => ['foo.bar' => '1']
 		// case 2: "foo.[.bar]=1" => ['foo.' => ['.bar' => '1']]
-		$qs = str_ireplace(
-			array_keys(self::PLACEHOLDER_REPLACE_INPUT),
-			array_values(self::PLACEHOLDER_REPLACE_INPUT),
-			$qs,
-		);
+		$pairs = explode(self::DELIMITER, $qs);
+		foreach (array_keys($pairs) as $k) {
+			$pairs[$k][0] = str_ireplace(
+				array_keys(self::PLACEHOLDER_REPLACE_INPUT),
+				array_values(self::PLACEHOLDER_REPLACE_INPUT),
+				$pairs[$k][0],
+			);
+		}
 
 		// properly handle duplicate keys
 		// case 1: "foo=1&foo"         => ['foo' => ['1', '']]
@@ -74,7 +77,6 @@ class Querystring {
 		//
 		// note: explode should be faster than strtok:
 		// https://www.php.net/manual/en/function.strtok.php#115124
-		$pairs = explode(self::DELIMITER, $qs);
 		$kv = array_merge_recursive(...array_map(function($v) {
 			parse_str($v, $pair);
 			return $pair;
